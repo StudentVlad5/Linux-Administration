@@ -45,16 +45,16 @@ controller:
                           url('${gitops_repo_url}')
                           credentials('github-creds')
                         }
-                        branch('*/lesson-8-9')
+                        branch('*/final-project')
                       }
                     }
-                    scriptPath('lesson-8-9/app/Jenkinsfile')
+                    scriptPath('final-project/app/Jenkinsfile')
                   }
                 }
               }
 
 persistence:
-  enabled: true
+  enabled: false
   size: "8Gi"
   storageClass: "gp3"
 

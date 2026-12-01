@@ -41,7 +41,7 @@ module "eks" {
   source         = "./modules/eks"
   cluster_name   = "lesson-8-eks"
   subnet_ids     = module.vpc.public_subnet_ids
-  instance_types = ["t3.small"]
+  instance_types = ["m7i-flex.large"]
 }
 
 module "jenkins" {
@@ -59,8 +59,8 @@ module "argo_cd" {
   cluster_endpoint       = module.eks.cluster_endpoint
   cluster_ca_certificate = module.eks.cluster_ca_certificate
   repo_url               = "https://github.com/StudentVlad5/Linux-Administration.git"
-  target_revision        = "lesson-db-module"
-  chart_path             = "lesson-8-9/charts/django-app"
+  target_revision        = "final-project"
+  chart_path             = "final-project/charts/django-app"
 }
 module "rds" {
   source = "./modules/rds"
@@ -94,6 +94,14 @@ module "rds" {
 
 module "s3_backend" {
   source      = "./modules/s3-backend"
-  bucket_name = "vlad-popov-terraform-state-us-west-2"
-  table_name  = "terraform-locks"
+  bucket_name = "vlad-popov-final-project-state-us-west-2"
+  table_name  = "terraform-locks-final-project"
+}
+
+module "monitoring" {
+  source                 = "./modules/monitoring"
+  cluster_name           = module.eks.cluster_name
+  cluster_endpoint       = module.eks.cluster_endpoint
+  cluster_ca_certificate = module.eks.cluster_ca_certificate
+
 }

@@ -10,8 +10,8 @@ pipeline {
     ECR_REGISTRY = '851092642046.dkr.ecr.us-west-2.amazonaws.com'
     IMAGE_NAME   = 'django-app'
     GITOPS_REPO  = 'github.com/StudentVlad5/Linux-Administration.git'
-    GIT_BRANCH   = 'lesson-8-9'
-    CHART_VALUES = 'lesson-8-9/charts/django-app/values.yaml'
+    GIT_BRANCH   = 'final-project'
+    CHART_VALUES = 'final-project/charts/django-app/values.yaml'
   }
 
   stages {
@@ -20,8 +20,8 @@ pipeline {
         container('kaniko') {
           sh '''
             /kaniko/executor \
-              --context=dir://lesson-8-9/app \
-              --dockerfile=lesson-8-9/app/Dockerfile \
+              --context=dir://final-project/app \
+              --dockerfile=final-project/app/Dockerfile \
               --destination=${ECR_REGISTRY}/${IMAGE_NAME}:${BUILD_NUMBER}
           '''
         }
