@@ -1,29 +1,31 @@
-# CI/CD та GitOps розгортання Django-застосунку в AWS EKS з Amazon RDS / Aurora
+# CI/CD, GitOps та Моніторинг розгортання Django-застосунку в AWS EKS з Amazon RDS / Aurora
 
-### Lesson: Універсальний Terraform-модуль баз даних (`modules/rds`) · VPC · EKS · Jenkins · Kaniko · ECR · Helm · Argo CD
+### Final Project: VPC · EKS (`m7i-flex.large`) · Amazon RDS/Aurora (`modules/rds`) · Jenkins · Kaniko · ECR · Helm · Argo CD · Prometheus & Grafana
 
 ---
 
 ## 1. Опис проєкту
 
-Проєкт демонструє повний цикл побудови хмарної інфраструктури та автоматизованої доставки (CI/CD + GitOps) для вебзастосунку на **Django** в **Amazon EKS** із використанням керованої реляційної бази даних **Amazon RDS / Aurora**.
+Фінальний проєкт демонструє повний цикл побудови хмарної інфраструктури, автоматизованої доставки (CI/CD + GitOps) та моніторингу в реальному часі для вебзастосунку на **Django** в **Amazon EKS** із використанням керованої реляційної бази даних **Amazon RDS / Aurora**.
 
 ### Ключові компоненти архітектури
-- **Terraform (IaC):** модульна інфраструктура в AWS (`us-west-2`) — мережа VPC, приватний реєстр ECR, кластер Kubernetes EKS, платформні сервіси Jenkins та Argo CD, підготовка S3/DynamoDB backend та універсальний модуль баз даних `modules/rds`.
+- **Terraform (IaC):** модульна інфраструктура в AWS (`us-west-2`) — мережа VPC, приватний реєстр ECR, кластер Kubernetes EKS (на інстансах `m7i-flex.large`, сумісних з AWS Free Tier), платформні сервіси Jenkins, Argo CD, Prometheus/Grafana, підготовка S3/DynamoDB backend та універсальний модуль баз даних `modules/rds`.
 - **Amazon RDS / Aurora (`modules/rds`):** універсальний модуль, що перемикається між класичним інстансом `aws_db_instance` та кластером `aws_rds_cluster` через прапор `use_aurora`, автоматично налаштовуючи мережеву ізоляцію (`DB Subnet Group`, `Security Group`) та параметри рушія (`DB Parameter Group`).
-- **CI (Jenkins + Kaniko):** збірка Docker-образу всередині Kubernetes-пода без Docker-in-Docker, публікація в Amazon ECR та автоматичне оновлення тегу образу в Git.
-- **CD / GitOps (Argo CD + Helm):** декларативна синхронізація Helm-чарту `charts/django-app` із гілки `lesson-db-module`, де застосунок підключений до зовнішнього Amazon RDS без підняття локального контейнера БД у кластері.
+- **CI (Jenkins + Kaniko):** збірка Docker-образу всередині динамічного Kubernetes-пода без Docker-in-Docker, публікація в Amazon ECR та автоматичне оновлення тегу образу в Git.
+- **CD / GitOps (Argo CD + Helm):** декларативна синхронізація Helm-чарту `final-project/charts/django-app` із гілки `final-project`, де застосунок підключений до зовнішнього Amazon RDS без підняття локального контейнера БД у кластері.
+- **Observability & Monitoring (Prometheus + Grafana):** збір метрик кластера EKS, нод `m7i-flex.large` і подів через `kube-prometheus-stack` із візуалізацією у Grafana.
 
 ### Стек технологій
 
 | Категорія | Технології / сервіси |
 |---|---|
-| **Cloud & Network** | AWS, VPC (Public/Private Subnets), Internet Gateway, NAT Gateway |
-| **Compute & Orchestration** | Amazon EKS, Kubernetes HPA (1–6 подів), AWS EBS CSI Driver (IRSA) |
+| **Cloud & Network** | AWS (`us-west-2`), VPC (Public/Private Subnets), Internet Gateway, NAT Gateway |
+| **Compute & Orchestration** | Amazon EKS (`m7i-flex.large` × 3), Kubernetes HPA (1–6 подів), AWS EBS CSI Driver (IRSA) |
 | **Managed Database** | Amazon RDS (PostgreSQL / MySQL), Amazon Aurora (PostgreSQL / MySQL) |
 | **Infrastructure as Code** | Terraform `>= 1.5.0`, S3 + DynamoDB State Backend |
 | **Container Registry & Build** | Amazon ECR, Docker, Kaniko |
 | **CI/CD & GitOps** | Jenkins (JCasC, Job DSL, Kubernetes Plugin), Argo CD, Helm |
+| **Monitoring & Alerting** | Prometheus, Grafana, Alertmanager, Node Exporter, Kube-State-Metrics (`kube-prometheus-stack`) |
 | **Application** | Python 3.11, Django 5.x, `psycopg2-binary` |
 
 ---
@@ -36,7 +38,7 @@
                        ┌─────────────────────────────────────────────┐
                        │                 AWS Cloud (us-west-2)       │
                        │                                             │
-  Developer ──push──► GitHub (branch: lesson-db-module)              │
+  Developer ──push──► GitHub (branch: final-project)                 │
                        │        │                        ▲           │
                        │        ▼ (Webhook / Poll)       │ (git push)│
                        │   ┌─────────┐   Kaniko Build    │           │
@@ -49,8 +51,9 @@
                        │   └────┬────┘                               │
                        │        ▼                                    │
                        │   ┌─────────────────────────────────────┐   │
-                       │   │ Amazon EKS (Public Subnets)         │   │
-                       │   │  └─ Django Pods (Helm + HPA)        │   │
+                       │   │ Amazon EKS (3x m7i-flex.large)      │   │
+                       │   │  ├─ Django Pods (Helm + HPA)        │   │
+                       │   │  └─ Prometheus & Grafana Stack      │   │
                        │   └──────────────┬──────────────────────┘   │
                        │                  │ TCP 5432 / 3306          │
                        │                  ▼ (Security Group)         │
@@ -63,13 +66,14 @@
                        └─────────────────────────────────────────────┘
 ```
 
-### 2.2. Послідовність роботи CI/CD
-1. Розробник надсилає зміни до гілки `lesson-db-module` у GitHub.
+### 2.2. Послідовність роботи CI/CD та моніторингу
+1. Розробник надсилає зміни до гілки `final-project` у GitHub.
 2. **Jenkins** запускає Pipeline `django-app-ci`, створюючи динамічний Kubernetes Agent Pod.
-3. Контейнер **Kaniko** збирає Docker-образ із директорії `lesson-8-9/app` та пушить його в **Amazon ECR** з тегом `${BUILD_NUMBER}`.
-4. Git-контейнер оновлює `image.tag` у файлі `lesson-8-9/charts/django-app/values.yaml` і комітить зміни в репозиторій.
-5. **Argo CD** відстежує гілку `lesson-db-module` та синхронізує Helm-реліз `django-app` у кластері EKS.
+3. Контейнер **Kaniko** збирає Docker-образ із директорії `final-project/app` та пушить його в **Amazon ECR** з тегом `${BUILD_NUMBER}`.
+4. Git-контейнер оновлює `image.tag` у файлі `final-project/charts/django-app/values.yaml` і комітить зміни в репозиторій.
+5. **Argo CD** відстежує гілку `final-project` та синхронізує Helm-реліз `django-app` у кластері EKS.
 6. Поди Django підключаються безпосередньо до керованої бази даних **Amazon RDS** за параметрами з `ConfigMap` та `Secret`.
+7. **Prometheus** безперервно збирає метрики подів у namespace `default` та нод EKS, відображаючи їх на дашбордах **Grafana**.
 
 ---
 
@@ -81,9 +85,9 @@ Linux-Administration/
 ├── .vscode/
 │   └── settings.json
 ├── README.md
-└── lesson-8-9/
+└── final-project/
     ├── .terraform.lock.hcl
-    ├── README.md                        # Документація проєкту та інструкція до модуля RDS
+    ├── README.md                        # Документація проєкту, інструкція з розгортання та моніторингу
     ├── backend.tf                       # Конфігурація віддаленого S3 + DynamoDB backend (bootstrap-ready)
     ├── main.tf                          # Головний файл оркестрації Terraform-модулів
     ├── outputs.tf                       # Загальні виводи інфраструктури (VPC, EKS, ECR, RDS, Argo CD)
@@ -120,7 +124,7 @@ Linux-Administration/
         │   │   │   ├── application.yaml # Argo CD Application маніфест для GitOps
         │   │   │   └── repository.yaml  # Декларативна реєстрація Git-репозиторію в Argo CD
         │   │   ├── Chart.yaml
-        │   │   └── values.yaml          # Цільова гілка lesson-db-module та шлях до чарту
+        │   │   └── values.yaml          # Цільова гілка final-project та шлях до чарту
         │   ├── argocd.tf                # Розгортання Argo CD та чарту застосунків через Helm
         │   ├── outputs.tf
         │   ├── providers.tf
@@ -132,7 +136,7 @@ Linux-Administration/
         │   └── variables.tf
         ├── eks/
         │   ├── aws_ebs_csi_driver.tf    # OIDC/IRSA роль та політика для AWS EBS CSI Driver
-        │   ├── eks.tf                   # Кластер Amazon EKS та Managed Node Group
+        │   ├── eks.tf                   # Кластер Amazon EKS та Managed Node Group (m7i-flex.large)
         │   ├── jenkins_ecr_irsa.tf      # IRSA роль для доступу Jenkins до ECR
         │   ├── outputs.tf
         │   └── variables.tf
@@ -140,7 +144,13 @@ Linux-Administration/
         │   ├── jenkins.tf               # Розгортання Jenkins через Helm та Secret для GitHub
         │   ├── outputs.tf
         │   ├── providers.tf
-        │   ├── values.yaml              # JCasC, Job DSL (lesson-8-9/app/Jenkinsfile), Pod Templates
+        │   ├── values.yaml              # JCasC, Job DSL (final-project/app/Jenkinsfile), Pod Templates
+        │   └── variables.tf
+        ├── monitoring/
+        │   ├── monitoring.tf            # Розгортання kube-prometheus-stack (Prometheus + Grafana) через Helm
+        │   ├── outputs.tf
+        │   ├── providers.tf
+        │   ├── values.yaml              # Конфігурація ресурсів Prometheus, Grafana та збереження метрик
         │   └── variables.tf
         ├── rds/                         # Універсальний модуль керованих баз даних (RDS / Aurora)
         │   ├── aurora.tf                # Aurora Cluster, Cluster Parameter Group та інстанси (use_aurora = true)
@@ -162,11 +172,34 @@ Linux-Administration/
 
 ---
 
-## 4. Універсальний модуль баз даних (`modules/rds`)
+## 4. Обчислювальний кластер EKS та Free Tier оптимізація (`modules/eks`)
+
+Для стабільної роботи повного стеку сервісів (**Argo CD**, **Jenkins + Kaniko агенти**, **Prometheus + Grafana** та поди **Django**) у межах обмежень AWS Free Tier обрано тип інстансів **`m7i-flex.large`** (2 vCPU, 8 ГБ RAM, ліміт до 29 подів на вузол):
+
+```hcl
+module "eks" {
+  source = "./modules/eks"
+
+  cluster_name    = "lesson-8-eks"
+  vpc_id          = module.vpc.vpc_id
+  subnet_ids      = module.vpc.public_subnet_ids
+  instance_types  = ["m7i-flex.large"]
+  desired_size    = 3
+  min_size        = 2
+  max_size        = 4
+  ecr_repo_arn    = module.ecr.repository_arn
+}
+```
+
+> **Чому `m7i-flex.large`:** інстанси `t3.medium` не входять до оновленого AWS Free Tier і мають жорстке обмеження на кількість мережевих IP (максимум 17 подів на ноду), чого недостатньо для одночасного запуску системних подів EKS, моніторингу, Jenkins та Argo CD. Використання 3 нод `m7i-flex.large` повністю усуває помилки `FailedScheduling` та `Too many pods`.
+
+---
+
+## 5. Універсальний модуль баз даних (`modules/rds`)
 
 Модуль `modules/rds` інкапсулює створення керованої бази даних в AWS і дозволяє без дублювання коду розгортати як бюджетний однонодовий інстанс **Amazon RDS** (сумісний з AWS Free Tier), так і відмовостійкий кластер **Amazon Aurora**.
 
-### 4.1. Реалізований функціонал
+### 5.1. Реалізований функціонал
 - **Умовна архітектура (`use_aurora`):**
   - При `use_aurora = false` створюється один інстанс `aws_db_instance` із шифруванням сховища `gp3` та автоскейлінгом диска (`allocated_storage` → `max_allocated_storage`).
   - При `use_aurora = true` створюється кластер `aws_rds_cluster`, кластерна група параметрів `aws_rds_cluster_parameter_group` та інстанси `aws_rds_cluster_instance` (1 `writer` при `multi_az = false`, або `writer` + `reader` при `multi_az = true`).
@@ -175,7 +208,7 @@ Linux-Administration/
   - `aws_security_group` — відкриває вхідний TCP-трафік лише на порт БД (`5432` для PostgreSQL або `3306` для MySQL, визначається автоматично) для дозволених CIDR-блоків або Security Groups.
   - `aws_db_parameter_group` — налаштовує базові параметри продуктивності та логування (`max_connections`, `log_statement`, `work_mem` для PostgreSQL або еквівалентні `max_connections`, `general_log`, `sort_buffer_size` для MySQL).
 
-### 4.2. Приклад використання модуля (`main.tf`)
+### 5.2. Приклад використання модуля (`main.tf`)
 
 ```hcl
 module "rds" {
@@ -209,9 +242,7 @@ module "rds" {
 }
 ```
 
-### 4.3. Як змінити тип БД, рушій (engine) або клас інстансу
-
-Щоб змінити конфігурацію бази даних, достатньо оновити відповідні аргументи у блоці `module "rds"` у кореневому `main.tf`:
+### 5.3. Як змінити тип БД, рушій (engine) або клас інстансу
 
 | Сценарій розгортання | `use_aurora` | `engine` | `engine_version` | `parameter_family` | `instance_class` | `multi_az` |
 |---|---|---|---|---|---|---|
@@ -222,9 +253,7 @@ module "rds" {
 | **Aurora PostgreSQL (Writer + Reader)** | `true` | `"aurora-postgresql"` | `"15.4"` | `"aurora-postgresql15"` | `"db.r6g.large"` | `true` |
 | **Aurora MySQL** | `true` | `"aurora-mysql"` | `"8.0.mysql_aurora.3.05.2"` | `"aurora-mysql8.0"` | `"db.t3.medium"` | `false` |
 
-> **Примітка:** Сімейство `parameter_family` обов'язково має відповідати обраному `engine` та мажорній версії `engine_version` (наприклад, `postgres15` для RDS PostgreSQL 15 та `aurora-postgresql15` для Aurora PostgreSQL 15).
-
-### 4.4. Опис усіх змінних модуля `modules/rds`
+### 5.4. Опис усіх змінних модуля `modules/rds`
 
 | Назва змінної | Тип | За замовчуванням | Опис |
 |---|---|---|---|
@@ -249,20 +278,11 @@ module "rds" {
 | `skip_final_snapshot` | `bool` | `true` | Пропускати створення фінального знімка при видаленні БД (`true` для dev/тестів) |
 | `db_parameters` | `object` | `{100, "all", "4096"}` | Об'єкт базових параметрів БД: `max_connections`, `log_statement`, `work_mem` |
 
-### 4.5. Вихідні параметри модуля (`modules/rds/outputs.tf`)
-- `db_endpoint` — основна адреса підключення (Writer endpoint для Aurora або DNS-адреса інстансу для RDS).
-- `db_reader_endpoint` — адреса для читання (Reader endpoint для Aurora або основна адреса для RDS).
-- `db_port` — TCP-порт бази даних (`5432` або `3306`).
-- `db_name` — назва створеної бази даних.
-- `db_security_group_id` — ID створеної Security Group.
-- `db_subnet_group_name` — назва створеної DB Subnet Group.
-- `db_type` — тип розгорнутої архітектури (`Aurora Cluster` або `RDS Instance`).
-
 ---
 
-## 5. Інтеграція Django та Helm-чарту з AWS RDS
+## 6. Інтеграція Django та Helm-чарту з AWS RDS
 
-У Helm-чарті `charts/django-app/` реалізовано перемикання між вбудованим контейнером PostgreSQL та керованим **Amazon RDS**:
+У Helm-чарті `final-project/charts/django-app/` реалізовано перемикання між вбудованим контейнером PostgreSQL та керованим **Amazon RDS**:
 
 - **`charts/django-app/values.yaml`:** додано секцію `externalDatabase`:
   ```yaml
@@ -279,9 +299,21 @@ module "rds" {
 
 ---
 
-## 6. Інструкція із запуску та перевірки
+## 7. Моніторинг (Prometheus & Grafana — `modules/monitoring`)
 
-### 6.1. Попередні вимоги та змінні середовища
+Модуль `modules/monitoring` розгортає стек **`kube-prometheus-stack`** у namespace `monitoring`, забезпечуючи повну спостережуваність за кластером та застосунком:
+
+- **Компоненти стеку:** Prometheus Operator, Prometheus Server, Alertmanager, Grafana, Node Exporter та `kube-state-metrics`.
+- **Ключові дашборди у Grafana:**
+  - *Kubernetes / Compute Resources / Cluster* — загальна утилізація CPU, пам'яті та мережі по всіх неймспейсах (`default`, `argocd`, `jenkins`, `monitoring`).
+  - *Kubernetes / Compute Resources / Namespace (Pods)* — детальні метрики подів застосунку `django-app` у реальному часі.
+  - *Kubernetes / Compute Resources / Node (Pods)* — розподіл навантаження між нодами `m7i-flex.large`.
+
+---
+
+## 8. Інструкція із запуску, доступу до UI та очищення
+
+### 8.1. Попередні вимоги та змінні середовища
 Переконайтеся, що встановлені `terraform >= 1.5.0`, `aws-cli`, `kubectl` та `helm`. Задайте чутливі змінні перед запуском Terraform:
 
 ```bash
@@ -289,51 +321,57 @@ export TF_VAR_github_token="<YOUR_GITHUB_PAT>"
 export TF_VAR_db_password="<YOUR_SECURE_DB_PASSWORD>"
 ```
 
-*(Для PowerShell використовуйте `$env:TF_VAR_github_token="..."` та `$env:TF_VAR_db_password="..."`).*
-
-### 6.2. Ініціалізація та валідація
+### 8.2. Поетапне розгортання інфраструктури
+Оскільки модулі `jenkins`, `argo_cd` та `monitoring` використовують внутрішні конфігурації провайдерів `kubernetes` і `helm`, розгортання виконується у два кроки:
 
 ```bash
-cd lesson-8-9
+cd final-project
 terraform init
 terraform fmt -recursive
 terraform validate
+
+# Крок 1: Створення базової інфраструктури (VPC, ECR, RDS, EKS Control Plane та 3 ноди m7i-flex.large)
+terraform apply -target=module.eks -auto-approve
+
+# Крок 2: Розгортання платформних сервісів (Jenkins, Argo CD, Prometheus/Grafana)
+terraform apply -auto-approve
 ```
 
-### 6.3. Налаштування Remote Terraform Backend (`backend.tf`)
-За замовчуванням у `backend.tf` конфігурація S3 backend закоментована, щоб забезпечити безпомилкову локальну валідацію та перший запуск без попередньо створеного бакета. Для переходу на віддалений стан:
-1. Створіть S3-бакет та таблицю DynamoDB:
-   ```bash
-   terraform apply -target=module.s3_backend
-   ```
-2. Розкоментуйте блок `terraform { backend "s3" { ... } }` у `backend.tf` та виконайте міграцію:
-   ```bash
-   terraform init -migrate-state
-   ```
+### 8.3. Підключення `kubectl` та отримання паролів доступу
 
-### 6.4. Розгортання модуля RDS або всієї інфраструктури
-- **Точковий запуск лише мережі та бази даних:**
-  ```bash
-  terraform apply -target=module.vpc
-  terraform apply -target=module.rds
-  ```
-- **Повне розгортання всієї інфраструктури:**
-  ```bash
-  terraform apply
-  ```
-
-Після завершення перевірте вихідні параметри та статус інстансу в AWS:
 ```bash
-terraform output
-aws rds describe-db-instances --region us-west-2 --query "DBInstances[*].[DBInstanceIdentifier,DBInstanceStatus,Endpoint.Address]" --output table
+aws eks update-kubeconfig --region us-west-2 --name lesson-8-eks
+kubectl get nodes
+kubectl get pods,svc -A
+
+# Пароль адміністратора Argo CD (логін: admin)
+kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d; echo ""
+
+# Пароль адміністратора Jenkins (логін: admin)
+kubectl -n jenkins get secret jenkins -o jsonpath="{.data.jenkins-admin-password}" | base64 -d; echo ""
+
+# Пароль адміністратора Grafana (логін: admin)
+kubectl -n monitoring get secret grafana -o jsonpath="{.data.admin-password}" | base64 -d; echo ""
 ```
 
-### 6.5. Видалення ресурсів (Cleanup)
-Щоб уникнути небажаних витрат в AWS після завершення тестування, видаліть створені ресурси:
+### 8.4. Доступ до веб-інтерфейсів
+- **Argo CD:** відкрити `EXTERNAL-IP` сервісу `argocd-server` через `https://<ELB-DNS>` (прийняти самопідписаний сертифікат у браузері).
+- **Jenkins:** відкрити `EXTERNAL-IP` сервісу `jenkins` через `http://<ELB-DNS>:8080` та запустити CI-пайплайн для збірки та пушу образу в ECR.
+- **Grafana:** працює через `ClusterIP`, прокидається локально командою:
+  ```bash
+  kubectl -n monitoring port-forward svc/grafana 3001:80
+  ```
+  Після запуску панель доступна за адресою `http://localhost:3001/`.
+
+### 8.5. Коректне видалення ресурсів (Cleanup)
+Щоб уникнути витрат в AWS після завершення роботи, видаліть інфраструктуру. Якщо Kubernetes-сервіси типу `LoadBalancer` залишили Classic ELB або мережеві інтерфейси ENI у VPC, приберіть їх перед фінальним `terraform destroy`:
 
 ```bash
-terraform destroy -target=module.rds
-terraform destroy -target=module.vpc
-# або повне очищення:
-terraform destroy
+# 1. Видалення балансувальників навантаження, створених контролером EKS
+for lb in $(aws elb describe-load-balancers --region us-west-2 --query "LoadBalancerDescriptions[].LoadBalancerName" --output text); do
+  aws elb delete-load-balancer --region us-west-2 --load-balancer-name "$lb"
+done
+
+# 2. Повне видалення ресурсів через Terraform
+terraform destroy -auto-approve
 ```
