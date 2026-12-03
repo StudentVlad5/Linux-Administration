@@ -31,43 +31,16 @@ resource "helm_release" "argocd_apps" {
   namespace  = var.namespace
   depends_on = [helm_release.argocd, kubernetes_secret.django_db_credentials]
 
-  set {
-    name  = "repoURL"
-    value = var.repo_url
-  }
-
-  set {
-    name  = "targetRevision"
-    value = var.target_revision
-  }
-
-  set {
-    name  = "path"
-    value = var.chart_path
-  }
-
-  set {
-    name  = "imageRepository"
-    value = var.ecr_repository_url
-  }
-
-  set {
-    name  = "dbHost"
-    value = var.db_host
-  }
-
-  set {
-    name  = "dbPort"
-    value = var.db_port
-  }
-
-  set {
-    name  = "dbName"
-    value = var.db_name
-  }
-
-  set {
-    name  = "dbUser"
-    value = var.db_user
-  }
+  values = [
+    templatefile("${path.module}/charts/values.yaml", {
+      repo_url         = var.repo_url
+      target_revision  = var.target_revision
+      chart_path       = var.chart_path
+      image_repository = var.ecr_repository_url
+      db_host          = var.db_host
+      db_port          = var.db_port
+      db_name          = var.db_name
+      db_user          = var.db_user
+    })
+  ]
 }

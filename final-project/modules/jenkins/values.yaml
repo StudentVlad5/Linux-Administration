@@ -37,7 +37,8 @@ controller:
                   - usernamePassword:
                       scope: GLOBAL
                       id: "github-creds"
-                      username: "$${jenkins-github-secret-username}" password: "$${jenkins-github-secret-token}"
+                      username: "$${jenkins-github-secret-username}"
+                      password: "$${jenkins-github-secret-token}"
                       description: "GitHub PAT for CI/CD"
       seed-job: |
         jobs:
