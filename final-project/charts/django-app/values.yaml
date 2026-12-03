@@ -1,8 +1,8 @@
 replicaCount: 1
 
 image:
-  repository: 851092642046.dkr.ecr.us-west-2.amazonaws.com/django-app
-  tag: 1
+  repository: django-app
+  tag: "1"
   pullPolicy: Always
 
 resources:
@@ -24,19 +24,19 @@ autoscaling:
   maxReplicas: 6
   targetCPUUtilizationPercentage: 70
 
-# Open environment variables (used when externalDatabase.enabled is false)
+# Open environment variables (DEBUG disabled by default for production)
 config:
-  DEBUG: True
-  ALLOWED_HOSTS: localhost,127.0.0.1,django,web,*
+  DEBUG: False
+  ALLOWED_HOSTS: "*"
   POSTGRES_DB: django_db
   POSTGRES_USER: django_user
   DB_HOST: db
   DB_PORT: 5432
 
-# Sensitive environment variables (Kubernetes Secret)
+# Fallback secret values for local dev only (overridden by existingSecret in EKS)
 secrets:
-  SECRET_KEY: your-secret-key-here
-  POSTGRES_PASSWORD: your-db-password-here
+  SECRET_KEY: ""
+  POSTGRES_PASSWORD: ""
 
 ingress:
   enabled: false
@@ -46,11 +46,12 @@ ingress:
   pathType: Prefix
   tls: true
 
-# Managed AWS RDS / Aurora integration
+# Managed AWS RDS / Aurora integration (populated dynamically via Argo CD Helm parameters)
 externalDatabase:
   enabled: true
-  host: "django-app-dev-rds.c14ayakww674.us-west-2.rds.amazonaws.com"
+  host: ""
   port: 5432
   name: "djangodb"
   user: "dbadmin"
-  password: "" # Pass via Helm --set externalDatabase.password=... or K8s Secret
+  password: ""
+  existingSecret: "django-db-credentials"

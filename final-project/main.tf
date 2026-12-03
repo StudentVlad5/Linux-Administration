@@ -14,11 +14,24 @@ terraform {
       source  = "hashicorp/kubernetes"
       version = "~> 2.27"
     }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
+    }
   }
 }
 
 provider "aws" {
   region = "us-west-2"
+}
+
+resource "random_password" "django_secret_key" {
+  length  = 50
+  special = false
+}
+
+locals {
+  effective_django_secret_key = var.django_secret_key != "" ? var.django_secret_key : random_password.django_secret_key.result
 }
 
 module "vpc" {
@@ -40,28 +53,10 @@ module "ecr" {
 module "eks" {
   source         = "./modules/eks"
   cluster_name   = "lesson-8-eks"
-  subnet_ids     = module.vpc.public_subnet_ids
+  subnet_ids     = module.vpc.private_subnet_ids
   instance_types = ["m7i-flex.large"]
 }
 
-module "jenkins" {
-  source                 = "./modules/jenkins"
-  cluster_name           = module.eks.cluster_name
-  cluster_endpoint       = module.eks.cluster_endpoint
-  cluster_ca_certificate = module.eks.cluster_ca_certificate
-  jenkins_ecr_role_arn   = module.eks.jenkins_ecr_role_arn
-  github_token           = var.github_token
-}
-
-module "argo_cd" {
-  source                 = "./modules/argo_cd"
-  cluster_name           = module.eks.cluster_name
-  cluster_endpoint       = module.eks.cluster_endpoint
-  cluster_ca_certificate = module.eks.cluster_ca_certificate
-  repo_url               = "https://github.com/StudentVlad5/Linux-Administration.git"
-  target_revision        = "final-project"
-  chart_path             = "final-project/charts/django-app"
-}
 module "rds" {
   source = "./modules/rds"
 
@@ -69,9 +64,10 @@ module "rds" {
   environment  = "dev"
   use_aurora   = false
 
-  vpc_id              = module.vpc.vpc_id
-  subnet_ids          = module.vpc.private_subnet_ids
-  allowed_cidr_blocks = ["10.0.0.0/16"]
+  vpc_id                     = module.vpc.vpc_id
+  subnet_ids                 = module.vpc.private_subnet_ids
+  allowed_cidr_blocks        = []
+  allowed_security_group_ids = [module.eks.cluster_security_group_id]
 
   engine           = "postgres"
   engine_version   = "15"
@@ -89,13 +85,34 @@ module "rds" {
     work_mem        = "4096"
   }
 
-  depends_on = [module.vpc]
+  depends_on = [module.vpc, module.eks]
 }
 
-module "s3_backend" {
-  source      = "./modules/s3-backend"
-  bucket_name = "vlad-popov-final-project-state-us-west-2"
-  table_name  = "terraform-locks-final-project"
+module "jenkins" {
+  source                 = "./modules/jenkins"
+  cluster_name           = module.eks.cluster_name
+  cluster_endpoint       = module.eks.cluster_endpoint
+  cluster_ca_certificate = module.eks.cluster_ca_certificate
+  jenkins_ecr_role_arn   = module.eks.jenkins_ecr_role_arn
+  ecr_repository_url     = module.ecr.ecr_repository_url
+  github_token           = var.github_token
+}
+
+module "argo_cd" {
+  source                 = "./modules/argo_cd"
+  cluster_name           = module.eks.cluster_name
+  cluster_endpoint       = module.eks.cluster_endpoint
+  cluster_ca_certificate = module.eks.cluster_ca_certificate
+  repo_url               = "https://github.com/StudentVlad5/Linux-Administration.git"
+  target_revision        = "final-project"
+  chart_path             = "final-project/charts/django-app"
+  ecr_repository_url     = module.ecr.ecr_repository_url
+  db_host                = module.rds.db_endpoint
+  db_port                = tostring(module.rds.db_port)
+  db_name                = module.rds.db_name
+  db_user                = "dbadmin"
+  db_password            = var.db_password
+  django_secret_key      = local.effective_django_secret_key
 }
 
 module "monitoring" {
@@ -103,5 +120,4 @@ module "monitoring" {
   cluster_name           = module.eks.cluster_name
   cluster_endpoint       = module.eks.cluster_endpoint
   cluster_ca_certificate = module.eks.cluster_ca_certificate
-
 }

@@ -1,8 +1,17 @@
 nodeExporter:
-  enabled: false
+  enabled: true
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
 
 alertmanager:
-  enabled: false
+  enabled: true
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 20m
+        memory: 32Mi
 
 prometheusOperator:
   admissionWebhooks:

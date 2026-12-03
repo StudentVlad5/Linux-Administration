@@ -30,6 +30,7 @@ resource "helm_release" "jenkins" {
     templatefile("${path.module}/values.yaml", {
       jenkins_ecr_role_arn = var.jenkins_ecr_role_arn
       gitops_repo_url      = var.gitops_repo_url
+      ecr_repository_url   = var.ecr_repository_url
     })
   ]
 

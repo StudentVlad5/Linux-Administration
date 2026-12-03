@@ -7,7 +7,6 @@ pipeline {
 
   environment {
     AWS_REGION   = 'us-west-2'
-    ECR_REGISTRY = '851092642046.dkr.ecr.us-west-2.amazonaws.com'
     IMAGE_NAME   = 'django-app'
     GITOPS_REPO  = 'github.com/StudentVlad5/Linux-Administration.git'
     GIT_BRANCH   = 'final-project'
@@ -19,10 +18,15 @@ pipeline {
       steps {
         container('kaniko') {
           sh '''
+            TARGET_REPO="${ECR_REPOSITORY_URL}"
+            if [ -z "${TARGET_REPO}" ]; then
+              ACCOUNT_ID=$(wget -qO- http://169.254.169.254/latest/dynamic/instance-identity/document | grep -o '"accountId" *: *"[^"]*"' | cut -d'"' -f4)
+              TARGET_REPO="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${IMAGE_NAME}"
+            fi
             /kaniko/executor \
               --context=dir://final-project/app \
               --dockerfile=final-project/app/Dockerfile \
-              --destination=${ECR_REGISTRY}/${IMAGE_NAME}:${BUILD_NUMBER}
+              --destination="${TARGET_REPO}:${BUILD_NUMBER}"
           '''
         }
       }

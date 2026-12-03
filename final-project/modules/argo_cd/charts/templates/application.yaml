@@ -9,6 +9,22 @@ spec:
     repoURL: {{ .Values.repoURL }}
     targetRevision: {{ .Values.targetRevision }}
     path: {{ .Values.path }}
+    helm:
+      parameters:
+        - name: image.repository
+          value: {{ .Values.imageRepository | quote }}
+        - name: externalDatabase.enabled
+          value: "true"
+        - name: externalDatabase.host
+          value: {{ .Values.dbHost | quote }}
+        - name: externalDatabase.port
+          value: {{ .Values.dbPort | quote }}
+        - name: externalDatabase.name
+          value: {{ .Values.dbName | quote }}
+        - name: externalDatabase.user
+          value: {{ .Values.dbUser | quote }}
+        - name: externalDatabase.existingSecret
+          value: "django-db-credentials"
   destination:
     server: https://kubernetes.default.svc
     namespace: default
